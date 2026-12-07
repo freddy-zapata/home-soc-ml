@@ -12,8 +12,9 @@ A home SOC lab built with **Wazuh (HIDS/SIEM)**, **Suricata (NIDS)** and **Sysmo
 
 > **Status: in development.** Telemetry collection and benign traffic generation are working. The event
 > export and feature extraction steps have run end to end on a real slice of lab data and are covered by
-> reproducible tests. No attacks have been run in the lab yet and no model has been trained, so this
-> project has **no detection metrics yet**.
+> reproducible tests. Seven short pilot emulations (N1–N7) were run to test the pipeline end to end; they
+> are not the evaluation. The calibration and reserved test sessions have not been run and no final model
+> has been trained, so this project has **no detection metrics yet**.
 
 ---
 
@@ -28,8 +29,8 @@ The lab runs on a Windows host with VMware Workstation, in a NAT network isolate
 | **Ubuntu Server** | Wazuh manager, indexer and dashboard (all-in-one) | ✅ Working |
 | **Windows (victim)** | Wazuh agent, Sysmon, Suricata (Npcap) and benign traffic generators | ✅ Working |
 | **Atomic Red Team** | Adversary techniques executed on the Windows victim | 🕓 Planned |
-| **Kali Linux** | Network attacks (Nmap, brute force) | 🕓 Planned |
-| **ML layer** | Runs on the host, outside the VMs | 🚧 Export and features validated; models not written |
+| **Kali Linux** | Network side of the pilot emulations (port scan, HTTP server) | 🚧 Used in pilots |
+| **ML layer** | Runs on the host, outside the VMs | 🚧 Export and features validated; exploratory model only |
 
 ### Data flow
 
@@ -75,10 +76,16 @@ home-soc-ml/
 │   ├── export/export_wazuh.py        # Exports Wazuh events to Parquet
 │   ├── features/build_features.py    # Builds features per host and 5-minute window
 │   ├── features/FEATURES.md          # Versioned list of model features
-│   ├── tests/test_pipeline.py        # Reproducible tests for the review fixes
+│   ├── features/coverage_report.py   # Per-day coverage manifest
+│   ├── eval/                         # Offline B1 concordance and B2 candidate checks
+│   ├── models/train_explore.py       # Exploratory Isolation Forest (benign train partition)
+│   ├── tools/attack_registry.py      # Attack execution registry
+│   ├── tests/                        # Reproducible tests (pipeline, export, B2 checker)
 │   ├── archive/                      # Versions exactly as reviewed (do not run)
 │   ├── requirements.txt
 │   └── README.md                     # Pipeline status, how to run it and review findings
+├── deploy/                           # On-premise package for the SOC layer (ML layer disabled)
+├── experimental/wazuh_rules_b2/      # B2 candidates for rule 100050 (not frozen)
 ├── scripts/windows/                  # Benign traffic generators
 ├── suricata/custom.rules             # Custom port scan rule
 ├── wazuh/
@@ -110,7 +117,9 @@ The full setup is in the [lab guide](docs/SOC-ML-Lab-Guide.md).
 
 ### Detection rules
 
-These rules are the baseline the ML layer will be compared against. They have not been evaluated against labelled attacks yet.
+These rules are the baseline (B1) the ML layer will be compared against. They have not been evaluated against labelled attacks yet.
+A tuned version of rule 100050 (B2) is being checked offline as a candidate in
+[`experimental/wazuh_rules_b2/`](experimental/wazuh_rules_b2/README.md); it is not frozen or deployed.
 
 | Rule | Engine | Detects | MITRE ATT&CK |
 |---|---|---|---|
@@ -134,7 +143,9 @@ Rule `100050` also fires on benign traffic. This is intentional and documented i
 | Export events from the Wazuh indexer | ✅ Validated on a real slice of lab data |
 | Features per host and 5-minute window | ✅ Validated on a real slice of lab data |
 | Reproducible tests for the review fixes | ✅ Passing |
-| Isolation Forest and autoencoder | 🕓 Not written yet |
+| Offline rule checks (B1 concordance, B2 candidate) | ✅ Working |
+| Isolation Forest | 🚧 Exploratory run on benign data only |
+| Autoencoder | 🕓 Not written yet |
 | FastAPI scoring and Telegram notifications | 🕓 Not written yet |
 
 See [`ml/README.md`](ml/README.md) for how to run the pipeline and the review findings.
@@ -180,7 +191,8 @@ flowchart LR
 - [x] Custom scan rule (sid 9000001, T1046)
 - [x] Lab configuration under version control (PowerShell 4104 rule, real-time FIM incl. Documents/Downloads)
 - [x] Export and feature pipeline validated on real lab data, with reproducible tests
-- [ ] Run attacks in the lab: Nmap, brute force and Atomic Red Team
+- [x] Pilot emulations N1–N7 to test the pipeline (not the evaluation)
+- [ ] Calibration and reserved test sessions
 - [ ] Dataset: benign activity + labelled attacks (MITRE ATT&CK)
 - [ ] Models: Isolation Forest and autoencoder, evaluated against the rule-based baseline
 - [ ] Scoring service (FastAPI) + Telegram notifications

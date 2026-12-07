@@ -19,12 +19,19 @@ per-host, per-window features, train an anomaly detector and score new windows.
 | `export/export_wazuh.py` | Exports `wazuh-archives-*` events for a UTC range `[start, end)` to a Parquet file | Validated on real lab data |
 | `features/build_features.py` | Builds features per (host, 5-minute window) and prints a readiness report | Validated on real lab data |
 | `features/FEATURES.md` | Versioned list of model features (must match `MODEL_FEATURES` in the code) | v2 |
+| `features/coverage_report.py` | Per-day coverage manifest (windows with host / Suricata / other data); coverage = windows with data, not elapsed time | Working |
+| `eval/reevaluate_b1.py` | Offline concordance of B1 (rules 100050 and 9000001) re-derived from archives vs emitted alerts | Working |
+| `eval/reevaluate_b2.py` | Offline comparison of B1 and a B2 candidate (`experimental/wazuh_rules_b2/`) on archived 4104 events | Working; candidates not frozen |
+| `models/train_explore.py` | Exploratory Isolation Forest on the benign train partition (by date; reserved sessions untouched) | Exploratory only |
+| `tools/attack_registry.py` | Attack execution registry: start / finish / cleanup / consolidate / export | Working |
 | `tests/test_pipeline.py` | Reproducible tests for the review fixes (synthetic events, no lab access needed) | Passing |
 | `tests/test_export_duplicates.py` | Reindexed-event regression tests, provenance, audit output and failure handling | Offline tests |
+| `tests/test_reevaluate_b2.py` | Tests for the B2 candidate checker (synthetic events) | Passing |
 | `archive/` | Versions exactly as reviewed on 2026-10-26 (do not run) | Frozen |
 | `requirements.txt` | Python dependencies (not pinned yet) | Prototype |
 
-Training, scoring (FastAPI) and notifications are not written yet. Some code comments and messages
+Only an exploratory Isolation Forest exists; the final models, scoring (FastAPI) and notifications
+are not written yet. Some code comments and messages
 are still in Spanish; they will be translated to English in a separate commit.
 
 ## Review findings and status
@@ -62,6 +69,7 @@ Tests (only need `pandas`, `pyarrow` and `requests`):
 ```powershell
 python ml/tests/test_pipeline.py
 python ml/tests/test_export_duplicates.py
+python ml/tests/test_reevaluate_b2.py
 ```
 
 Exit code 0 means all tests passed.
