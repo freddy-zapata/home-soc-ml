@@ -14,6 +14,8 @@ Correcciones de la auditoria 2026-10-26 (protocolo v0.2):
   y duplicaria los bytes).
 - Conserva el canal de Windows (`win_channel`) para distinguir EventIDs por
   canal en las features.
+- Colapsa reindexaciones exactas del mismo _source con identidad completa,
+  antes de aplanar; conserva procedencia y contadores de duplicacion.
 
 Corre en el HOST (que alcanza el indexador). La clave se lee de WAZUH_PASS.
 
@@ -26,6 +28,9 @@ import sys
 import json
 import argparse
 import warnings
+import hashlib
+import tempfile
+from pathlib import Path
 
 import requests
 import pandas as pd
@@ -151,6 +156,74 @@ def _check(resp, ctx):
     return j
 
 
+class ExportAccumulator:
+    """Conservative, export-wide replay detection before lossy flattening.
+
+    Only equal complete canonical _source objects with Wazuh receipt identity
+    are merged. Different receipt times/content stay separate. Missing identity
+    stays separate too: identical model columns do not identify an event.
+    """
+
+    def __init__(self):
+        self.rows = []
+        self.seen = {}
+        self.audit = {
+            "policy": "exact-source-with-receipt-identity-v1",
+            "documents_read": 0, "noise_documents": 0,
+            "duplicate_documents": 0, "documents_without_identity": 0,
+        }
+
+    def add(self, hit):
+        s = hit.get("_source")
+        if not isinstance(s, dict) or not s:
+            raise RuntimeError("Documento sin _source valido; exportacion abortada")
+        self.audit["documents_read"] += 1
+        if s.get("location") in NOISE:
+            self.audit["noise_documents"] += 1
+            return
+
+        canonical = json.dumps(s, sort_keys=True, ensure_ascii=False,
+                               separators=(",", ":"), allow_nan=False)
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        identity = [s.get("id"), s.get("timestamp"), s.get("location"),
+                    g(s, "manager", "name"), g(s, "agent", "id")]
+        eligible = all(isinstance(v, str) and v.strip() for v in identity)
+        ref = {"index": hit.get("_index"), "id": hit.get("_id")}
+
+        if eligible and digest in self.seen:
+            row = self.rows[self.seen[digest]]
+            row["meta_document_refs"].append(ref)
+            row["meta_document_copies"] += 1
+            self.audit["duplicate_documents"] += 1
+            return
+        if not eligible:
+            self.audit["documents_without_identity"] += 1
+
+        row = flatten(s)
+        row.update({
+            "meta_source_sha256": digest,
+            "meta_document_refs": [ref],
+            "meta_document_copies": 1,
+            "meta_wazuh_id": s.get("id"),
+            "meta_manager": g(s, "manager", "name"),
+            "meta_win_record_id": g(s, "data", "win", "system", "eventRecordID"),
+            "meta_win_process_guid": g(s, "data", "win", "eventdata", "processGuid"),
+        })
+        if eligible:
+            self.seen[digest] = len(self.rows)
+        self.rows.append(row)
+
+    def to_frame(self):
+        # Serialize references in raw Parquet; never expose them as model inputs.
+        df = pd.DataFrame([
+            {**row, "meta_document_refs": json.dumps(row["meta_document_refs"],
+                                                     ensure_ascii=False)}
+            for row in self.rows
+        ])
+        df.attrs["export_audit"] = {**self.audit, "exported_events": len(df)}
+        return df
+
+
 def run_export(start, end):
     """Devuelve un DataFrame con el tramo [start, end). Lanza si algo falla
     a mitad del scroll (no deja datos parciales)."""
@@ -163,19 +236,14 @@ def run_export(start, end):
                             verify=False, headers=hdr, data=json.dumps(body)),
                "busqueda inicial")
     sid = j.get("_scroll_id")
-    rows, kept, dropped = [], 0, 0
+    accumulator = ExportAccumulator()
     try:
         while True:
             hits = j.get("hits", {}).get("hits", [])
             if not hits:
                 break
             for h in hits:
-                s = h.get("_source", {})
-                if s.get("location") in NOISE:
-                    dropped += 1
-                    continue
-                rows.append(flatten(s))
-                kept += 1
+                accumulator.add(h)
             if not sid:
                 raise RuntimeError("scroll sin _scroll_id a mitad del recorrido")
             j = _check(requests.get(f"{HOST}/_search/scroll", auth=(USER, PASS),
@@ -190,7 +258,34 @@ def run_export(start, end):
                                 headers=hdr, data=json.dumps({"scroll_id": [sid]}))
             except Exception:
                 pass
-    return pd.DataFrame(rows), kept, dropped
+    df = accumulator.to_frame()
+    df.attrs["export_audit"].update({"index_pattern": INDEX,
+                                    "start_inclusive": start, "end_exclusive": end})
+    return df, len(df), accumulator.audit["noise_documents"]
+
+
+def save_export(df, output):
+    """Stage both outputs before publishing; refuse to overwrite evidence."""
+    output = Path(output)
+    audit_path = Path(str(output) + ".audit.json")
+    if output.exists() or audit_path.exists():
+        raise FileExistsError(f"Salida existente; usar otro nombre: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".export-", dir=output.parent) as tmp:
+        staged = Path(tmp) / "events.parquet"
+        staged_audit = Path(tmp) / "audit.json"
+        df.to_parquet(staged, index=False)
+        audit = {**df.attrs["export_audit"],
+                 "parquet_sha256": hashlib.sha256(staged.read_bytes()).hexdigest()}
+        staged_audit.write_text(json.dumps(audit, ensure_ascii=False, indent=2),
+                                encoding="utf-8")
+        staged.rename(output)
+        try:
+            staged_audit.rename(audit_path)
+        except Exception:
+            output.unlink()  # only the new file just published by this call
+            raise
+    return audit_path
 
 
 def main():
@@ -200,14 +295,16 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
+    if Path(a.out).exists() or Path(a.out + ".audit.json").exists():
+        ap.error("La salida ya existe; elegir otro --out para conservar evidencia")
     df, kept, dropped = run_export(a.start, a.end)   # si falla, no se escribe nada
-
-    out_dir = os.path.dirname(a.out)
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-    df.to_parquet(a.out, index=False)
+    audit_path = save_export(df, a.out)
 
     print(f"OK: {kept} eventos exportados (descartados {dropped} de ruido) -> {a.out}")
+    audit = df.attrs["export_audit"]
+    print(f"Duplicados exactos omitidos: {audit['duplicate_documents']}")
+    print(f"Documentos sin identidad suficiente, conservados: {audit['documents_without_identity']}")
+    print(f"Auditoria de exportacion: {audit_path}")
     if len(df):
         print("Rango event_time:", df.event_time.min(), "->", df.event_time.max())
         print("Por fuente:")

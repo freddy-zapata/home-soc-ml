@@ -20,6 +20,7 @@ per-host, per-window features, train an anomaly detector and score new windows.
 | `features/build_features.py` | Builds features per (host, 5-minute window) and prints a readiness report | Validated on real lab data |
 | `features/FEATURES.md` | Versioned list of model features (must match `MODEL_FEATURES` in the code) | v2 |
 | `tests/test_pipeline.py` | Reproducible tests for the review fixes (synthetic events, no lab access needed) | Passing |
+| `tests/test_export_duplicates.py` | Reindexed-event regression tests, provenance, audit output and failure handling | Offline tests |
 | `archive/` | Versions exactly as reviewed on 2026-10-26 (do not run) | Frozen |
 | `requirements.txt` | Python dependencies (not pinned yet) | Prototype |
 
@@ -60,9 +61,45 @@ Tests (only need `pandas`, `pyarrow` and `requests`):
 
 ```powershell
 python ml/tests/test_pipeline.py
+python ml/tests/test_export_duplicates.py
 ```
 
 Exit code 0 means all tests passed.
+
+## Reindexed documents and export provenance
+
+The exporter counts an exact replay once, before reducing events to model columns.
+It hashes the complete canonical `_source` (SHA-256, sorted JSON keys) and merges
+only equal hashes when manager name, agent ID, Wazuh event `id`, receipt `timestamp`
+and `location` are nonempty strings. Different content, receipt times or identities
+remain separate. A Wazuh `id` alone is **not** a unique event key. Events lacking
+the required identity are retained and counted as unverified, not silently removed.
+This conservative policy handles exact reindexing; it does not merge a new manager
+receipt of the same endpoint event, or documents with changed enrichment fields.
+
+Each retained raw row has `meta_source_sha256`, `meta_document_refs` (JSON with all
+index/document IDs), `meta_document_copies`, `meta_wazuh_id`, `meta_manager`,
+`meta_win_record_id` and `meta_win_process_guid`. These are provenance columns,
+not model features. Full original content remains in the source/index; the hash
+and document references allow comparison without putting full event text in the
+feature table. Nothing is deleted from Wazuh, and no lab configuration is changed.
+
+The usual export command now also writes `<output>.audit.json` with policy, range,
+documents read, noise documents, exact duplicates, retained events, missing-identity
+count and Parquet SHA-256. Counts reconcile as:
+`documents_read = noise_documents + duplicate_documents + exported_events`.
+Noise counts include all noise copies; duplicate counts concern non-noise events.
+An existing Parquet or audit file is refused: choose a new `--out` to preserve evidence.
+The CLI still accepts the same arguments, and `run_export` still returns
+`(dataframe, retained_count, noise_count)`; audit details also live in DataFrame attrs.
+
+Earlier exports are not repaired automatically. Compare with original manager logs
+or re-export under a new name, then rebuild features; never merge old and corrected
+copies into one dataset. This protection operates within one export, including all
+scroll pages, not across separately exported overlapping intervals. Manager receipt
+`timestamp` remains `available_at`; it is not an independently measured index-arrival
+or notification-delivery time. Fixing export counts does not establish the root cause
+of duplicate indexing or repair corrupt source logs.
 
 ## Attack registry
 
