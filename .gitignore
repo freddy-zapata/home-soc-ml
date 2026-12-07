@@ -3,6 +3,8 @@
 *.json
 data/*.csv
 !data/attack_windows_template.csv
+# B2 candidates are rule data (token regexes), not telemetry
+!experimental/wazuh_rules_b2/*.json
 data/raw/
 *.parquet
 *.pcap
@@ -23,6 +25,8 @@ deploy/**/config/wazuh_indexer_ssl_certs/
 *.orig
 # Notas privadas (nunca al repo)
 notas/
+# Third-party captures (GreyNoise honeypot PCAPs and screenshots): licence/provenance, never published
+GreyNoise/
 # Python
 __pycache__/
 .venv/
