@@ -1,0 +1,45 @@
+# docker-compose.override.yml  —  HomeSOC on-prem add-ons for the OFFICIAL Wazuh single-node stack
+#
+# This file does NOT replace the official Wazuh compose. You run it ALONGSIDE the
+# official single-node docker-compose.yml (same folder), so Docker Compose merges both.
+# It only does two things:
+#   1) Pins the HomeSOC frozen custom rule (100050) into the manager, so the deployment
+#      matches the lab's frozen B1 configuration.
+#   2) Reserves a commented-out slot for the ML scorer + notifier. That layer stays
+#      DISABLED until B2 / model / thresholds are frozen in the lab. Do not enable it
+#      before then — deploying a model that is not frozen breaks the experiment design.
+#
+# Usage (from the official single-node folder, with this file beside its compose):
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml up -d
+#
+# Keep the Wazuh version pinned to the SAME minor as the lab (4.9.x) for comparability.
+
+services:
+  wazuh.manager:
+    volumes:
+      # Frozen HomeSOC custom rule (PowerShell 100050, T1059.001). Read-only on purpose.
+      - ./homesoc/local_rules.xml:/var/ossec/etc/rules/local_rules.xml:ro
+
+  # ---------------------------------------------------------------------------
+  # ML LAYER — DO NOT ENABLE until B2/model/thresholds are frozen (see lab).
+  # Placeholder only; image/build and wiring are added in the integration phase.
+  # ---------------------------------------------------------------------------
+  # ml-scorer:
+  #   build: ./ml-scorer
+  #   restart: unless-stopped
+  #   depends_on: [wazuh.indexer]
+  #   environment:
+  #     - INDEXER_URL=https://wazuh.indexer:9200
+  #     - INDEXER_USER=${INDEXER_USERNAME}
+  #     - INDEXER_PASSWORD=${INDEXER_PASSWORD}
+  #     - MODEL_PATH=/models/frozen   # mounted once the model is frozen
+  #   volumes:
+  #     - ./models:/models:ro
+  #
+  # notifier:
+  #   build: ./notifier
+  #   restart: unless-stopped
+  #   depends_on: [ml-scorer]
+  #   environment:
+  #     - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+  #     - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
