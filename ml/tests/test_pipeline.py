@@ -172,9 +172,63 @@ def test_inverted_interval_rejected():
     raise AssertionError("inverted interval was NOT rejected")
 
 
+def _feats_grid(entity="001", start="2026-10-26T18:30:00Z", n=5, step="5min"):
+    wins = pd.date_range(pd.Timestamp(start), periods=n, freq=step)
+    return pd.DataFrame({"entity": entity, "win": wins})
+
+
+def test_exclusion_union_is_max_not_precedence():
+    """cleanup_end_utc AND excluded_until_utc both set, with excluded_until the LATER one.
+    The excluded tail must reach the MAX of the two; the old 'cleanup else excluded' logic
+    stopped at cleanup_end and left the rest of the dirty tail labelled benign."""
+    feats, entmap = _feats_grid(), {"001": {"WIN10"}}
+    hdr = "attack_id,technique_id,target_host,start_utc,end_utc,status,cleanup_end_utc,excluded_until_utc\n"
+    fd, csv = tempfile.mkstemp(suffix=".csv")
+    with os.fdopen(fd, "w") as fh:
+        fh.write(hdr + "A1,T1,WIN10,2026-10-26T18:31:00Z,2026-10-26T18:34:00Z,executed,"
+                       "2026-10-26T18:40:00Z,2026-10-26T18:50:00Z\n")  # cleanup<excluded_until
+    aw = BF.load_attacks(csv)
+    f = BF.label_and_exclude(feats.copy(), entmap, aw, pd.Timedelta("5min"))
+    os.unlink(csv)
+
+    def cell(ts, c):
+        return int(f[f.win == pd.Timestamp(ts)][c].iloc[0])
+
+    assert cell("2026-10-26T18:30:00Z", "label") == 1, "attack window labelled"
+    assert cell("2026-10-26T18:45:00Z", "excluded") == 1, \
+        "tail must extend to MAX(cleanup, excluded_until)=18:50, not stop at cleanup=18:40"
+    print("OK exclusion: tail covers the UNION (MAX) of cleanup_end and excluded_until")
+
+
+def test_mixed_window_flagged():
+    """A window that overlaps BOTH the attack interval and its cleanup tail (straddles
+    end_utc) keeps label=1 but is flagged 'mixed', so it is never trusted as clean data."""
+    feats, entmap = _feats_grid(), {"001": {"WIN10"}}
+    hdr = "attack_id,technique_id,target_host,start_utc,end_utc,status,cleanup_end_utc,excluded_until_utc\n"
+    fd, csv = tempfile.mkstemp(suffix=".csv")
+    with os.fdopen(fd, "w") as fh:
+        # attack 18:33-18:42 straddles the 18:40 window; cleanup to 18:55
+        fh.write(hdr + "A2,T1,WIN10,2026-10-26T18:33:00Z,2026-10-26T18:42:00Z,executed,"
+                       "2026-10-26T18:55:00Z,\n")
+    aw = BF.load_attacks(csv)
+    f = BF.label_and_exclude(feats.copy(), entmap, aw, pd.Timedelta("5min"))
+    os.unlink(csv)
+
+    def cell(ts, c):
+        return int(f[f.win == pd.Timestamp(ts)][c].iloc[0])
+
+    assert cell("2026-10-26T18:40:00Z", "label") == 1, "straddling window still an attack window"
+    assert cell("2026-10-26T18:40:00Z", "mixed") == 1, "straddling window flagged mixed"
+    assert cell("2026-10-26T18:45:00Z", "excluded") == 1, "pure cleanup window excluded"
+    assert cell("2026-10-26T18:45:00Z", "mixed") == 0, "pure cleanup window not mixed"
+    print("OK mixed: attack+cleanup straddle window flagged, pure cleanup excluded")
+
+
 if __name__ == "__main__":
     test_flatten()
     test_build_causal_and_eventid()
     test_labels_status_target_exclusions()
     test_inverted_interval_rejected()
+    test_exclusion_union_is_max_not_precedence()
+    test_mixed_window_flagged()
     print("\nALL TESTS PASSED")

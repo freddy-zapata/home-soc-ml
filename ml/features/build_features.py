@@ -89,10 +89,19 @@ def label_and_exclude(feats, entmap, attacks, wlen):
     prep/cleanup and attempted/failed ranges -> excluded=True."""
     feats["label"] = 0
     feats["excluded"] = False
+    feats["mixed"] = False          # window overlaps BOTH the attack and its cleanup/exclusion
     win = feats["win"]
 
     def overlap(a, b):
         return (win < b) & (win + wlen > a)
+
+    def max_end(*vals):
+        """Latest of the given timestamps, ignoring NaT. The exclusion tail must cover the
+        UNION of cleanup_end_utc and excluded_until_utc, not just whichever happens to be
+        set: taking one 'if present else the other' can leave part of the dirty tail labelled
+        benign when both are present and excluded_until_utc is the later one."""
+        v = [x for x in vals if pd.notna(x)]
+        return max(v) if v else pd.NaT
 
     def target_entities(th):
         if th is None or (isinstance(th, float) and pd.isna(th)):
@@ -112,13 +121,16 @@ def label_and_exclude(feats, entmap, attacks, wlen):
             continue
         if r["status"] == "executed":
             feats.loc[mask_ent & overlap(r.start_utc, r.end_utc), "label"] = 1
-            excl_end = r["cleanup_end_utc"] if pd.notna(r["cleanup_end_utc"]) else r["excluded_until_utc"]
+            excl_end = max_end(r["cleanup_end_utc"], r["excluded_until_utc"])
             if pd.notna(excl_end) and excl_end > r.end_utc:
-                m = mask_ent & overlap(r.end_utc, excl_end) & (feats.label == 0)
-                feats.loc[m, "excluded"] = True
+                in_tail = mask_ent & overlap(r.end_utc, excl_end)
+                # a tail window that is ALSO an attack window (straddles end_utc) stays
+                # label=1 but is flagged 'mixed': it carries both attack and cleanup
+                # activity, so it must not be trusted as clean calibration data.
+                feats.loc[in_tail & (feats.label == 1), "mixed"] = True
+                feats.loc[in_tail & (feats.label == 0), "excluded"] = True
         else:  # attempted / failed -> ambiguous, exclude (never benign, never attack)
-            end2 = r["cleanup_end_utc"] if pd.notna(r["cleanup_end_utc"]) else \
-                   (r["excluded_until_utc"] if pd.notna(r["excluded_until_utc"]) else r.end_utc)
+            end2 = max_end(r["cleanup_end_utc"], r["excluded_until_utc"], r.end_utc)
             m = mask_ent & overlap(r.start_utc, end2) & (feats.label == 0)
             feats.loc[m, "excluded"] = True
     return feats
