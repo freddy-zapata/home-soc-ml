@@ -1,0 +1,36 @@
+{
+  "name": "B2-100050-candidate",
+  "version": "0.2",
+  "status": "CANDIDATE - not frozen. Validate offline with ml/eval/reevaluate_b2.py on development/calibration data only. Never tune on the reserved test sessions (09-10 Nov).",
+  "base_rule": "100050",
+  "applies_to": "PowerShell Operational EventID 4104, field win.eventdata.scriptBlockText",
+  "match": "case-insensitive; an event matches if ANY token regex matches (Python re syntax)",
+  "origin": "v0.1 run on development ranges P1 [2026-10-26T18:30Z, 2026-11-09T00:00Z) and P2 [2026-11-11T00:00Z, 2026-11-26T00:00Z), reserve excluded. Changes address the background alerts v0.1 ADDED there; no change was derived from the attack windows.",
+  "changes_from_v0.1": [
+    "removed '-nop/-NoProfile': matched only own benign launchers (powershell.exe -NoProfile -ExecutionPolicy Bypass -File ...); the offensive signal is kept by EncodedCommand / -enc+base64",
+    "'-w hidden' restricted to a PowerShell launch on the same line: v0.1 matched 'Start-Process cmd.exe ... -WindowStyle Hidden' in a benign script",
+    "'IEX' and 'Invoke-Expression' ignore a token right after a quote: v0.1 matched PowerShell's own message text 'Invoke-Expression cannot be used in a script'"
+  ],
+  "tokens": [
+    {"id": "EncodedCommand",      "regex": "EncodedCommand",
+     "rationale": "kept from B1"},
+    {"id": "-enc+base64",         "regex": "(?<![\\w-])-e[a-z]*\\s+['\"]?[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])",
+     "rationale": "abbreviated -e/-ec/-enc followed by a base64 blob; '-Encoding utf8' does not match"},
+    {"id": "FromBase64String",    "regex": "FromBase64String",
+     "rationale": "in-script payload decoding"},
+    {"id": "DownloadString",      "regex": "DownloadString",
+     "rationale": "kept from B1"},
+    {"id": "DownloadFile",        "regex": "DownloadFile",
+     "rationale": "payload download to disk"},
+    {"id": "Net.WebClient",       "regex": "Net\\.WebClient",
+     "rationale": "kept from B1 (dot now literal)"},
+    {"id": "IEX",                 "regex": "(?<!['\"])\\bIEX\\b",
+     "rationale": "Invoke-Expression alias, not inside a quoted message"},
+    {"id": "Invoke-Expression",   "regex": "(?<!['\"])\\bInvoke-Expression\\b",
+     "rationale": "in-memory execution, not inside a quoted message"},
+    {"id": "powershell -w hidden", "regex": "\\bpowershell(?:\\.exe)?\\b[^\\r\\n;|]{0,200}?(?<![\\w-])-w(?:indowstyle)?\\s+hidden\\b",
+     "rationale": "hidden-window PowerShell launch (other abbreviations not covered)"},
+    {"id": "Reflection.Assembly", "regex": "Reflection\\.Assembly",
+     "rationale": "in-memory assembly loading"}
+  ]
+}
