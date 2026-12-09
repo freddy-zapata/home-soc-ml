@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 560" width="1260" height="560" role="img" aria-labelledby="t d" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
 <title id="t">Home SOC lab architecture</title>
-<desc id="d">Inside an isolated VMware NAT network, a Windows victim sends telemetry to a Wazuh SIEM on Ubuntu; this part is working. Attacks from Kali and Atomic Red Team are planned. Events are exported to an ML layer on the host; export and features are prototypes, models and scoring are planned.</desc>
+<desc id="d">Inside an isolated VMware NAT network, a Windows victim sends telemetry to a Wazuh SIEM on Ubuntu; this part is working. Seven pilot emulations of ATT&amp;CK techniques (N1–N7) were run from Kali and on the victim to test the pipeline; the calibration and reserved evaluation runs are pending. Events are exported to an ML layer on the host; export and features are validated on lab data, an exploratory Isolation Forest exists, and the autoencoder and scoring are planned.</desc>
 <style>
 :root{--bg:#ffffff;--tx:#1f2328;--mut:#59636e;--line:#d0d7de;--card:#f6f8fa;--zone:#fbfcfd;--red:#cf222e;--blue:#0969da;--grn:#1a7f37;--amb:#9a6700;--gry:#6e7781;--ambf:#fff8e1;--grnf:#e9f7ee}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1117;--tx:#e6edf3;--mut:#9198a1;--line:#30363d;--card:#161b22;--zone:#10151c;--red:#ff7b72;--blue:#58a6ff;--grn:#3fb950;--amb:#d29922;--gry:#8b949e;--ambf:#2a2212;--grnf:#10261a}}
@@ -14,6 +14,7 @@
 .lnk{fill:none;stroke:var(--gry);stroke-width:2}
 .okd{fill:var(--grn)}.prd{fill:var(--amb)}.pld{fill:none;stroke:var(--gry);stroke-width:2;stroke-dasharray:3 2}
 .pr{fill:var(--ambf);stroke:var(--amb);stroke-width:1.5}
+.ok{fill:var(--grnf);stroke:var(--grn);stroke-width:1.5}
 .pl{fill:none;stroke:var(--gry);stroke-width:1.5;stroke-dasharray:6 5}
 @keyframes f{to{stroke-dashoffset:-32}}
 @media (prefers-reduced-motion:reduce){.flow{animation:none}}
@@ -34,17 +35,18 @@
 <text class="m s" x="62" y="130">VMNET8 NAT · ISOLATED FROM THE HOME NETWORK</text>
 
 <!-- Kali -->
-<rect class="card" style="stroke-dasharray:6 5;stroke:var(--gry)" x="62" y="155" width="215" height="340" rx="10"/>
+<rect class="card" x="62" y="155" width="215" height="340" rx="10"/>
 <rect x="62" y="155" width="215" height="6" rx="3" fill="var(--red)"/>
 <text class="s" fill="var(--red)" x="80" y="192">ATTACKER</text>
-<text font-size="11" font-weight="700" letter-spacing="1" text-anchor="end" fill="var(--gry)" x="263" y="191">PLANNED</text>
+<text font-size="11" font-weight="700" letter-spacing="1" text-anchor="end" fill="var(--amb)" x="263" y="191">PILOTS</text>
 <text class="t h" x="80" y="222">Kali Linux</text>
-<text class="t b" x="80" y="262">Nmap scans</text>
-<text class="t b" x="80" y="290">Brute force</text>
+<text class="t b" x="80" y="262">Nmap scan (N1)</text>
+<text class="t b" x="80" y="290">HTTP test server (N7)</text>
+<text class="m" font-size="12" x="80" y="318">Evaluation runs pending</text>
 
 <line x1="80" y1="400" x2="259" y2="400" stroke="var(--line)"/>
 <text class="m l" x="80" y="428">Ground truth</text>
-<text class="t b" x="80" y="452">Attack log in UTC</text>
+<text class="t b" x="80" y="452">Attack registry (UTC)</text>
 
 <!-- Victim -->
 <rect class="card" x="347" y="155" width="215" height="340" rx="10"/>
@@ -55,7 +57,7 @@
 <text class="t b" x="365" y="262">Sysmon</text>
 <text class="t b" x="365" y="290">Suricata NIDS (Npcap)</text>
 <text class="t b" x="365" y="318">Wazuh agent</text>
-<text class="t b" x="365" y="346">Atomic Red Team <tspan class="m" font-size="12">(planned)</tspan></text>
+<text class="t b" x="365" y="346">ATT&amp;CK pilots <tspan class="m" font-size="12">(N1–N7)</tspan></text>
 <text class="t b" x="365" y="374">Benign traffic generators</text>
 <line x1="365" y1="400" x2="544" y2="400" stroke="var(--line)"/>
 <text class="m l" x="365" y="428">Custom rule</text>
@@ -76,8 +78,8 @@
 
 <!-- flows -->
 <text class="l" fill="var(--red)" x="312" y="322" text-anchor="middle">attacks</text>
-<text class="m" font-size="12" x="312" y="339" text-anchor="middle">planned</text>
-<path class="atk" style="fill:none;stroke-width:3;stroke-dasharray:4 7" d="M280 352H342" marker-end="url(#ar)"/>
+<text class="m" font-size="12" x="312" y="339" text-anchor="middle">pilots</text>
+<path class="atk" style="fill:none;stroke-width:3" d="M280 352H342" marker-end="url(#ar)"/>
 <text class="l" fill="var(--blue)" x="597" y="338" text-anchor="middle">events</text>
 <path class="flow tel" d="M565 352H627" marker-end="url(#ab)"/>
 <text class="l" fill="var(--amb)" x="899" y="176" text-anchor="middle">export</text>
@@ -85,20 +87,20 @@
 
 <!-- ML -->
 <text class="m s" x="928" y="130">ML LAYER · ON THE HOST</text>
-<rect class="pr" x="928" y="155" width="292" height="70" rx="10"/>
+<rect class="ok" x="928" y="155" width="292" height="70" rx="10"/>
 <text class="t l" x="946" y="184">Export to Parquet</text>
 <text class="m b" x="946" y="207">export_wazuh.py</text>
-<text font-size="11" font-weight="700" letter-spacing="1" text-anchor="end" fill="var(--amb)" x="1206" y="179">PROTOTYPE</text>
+<text font-size="11" font-weight="700" letter-spacing="1" text-anchor="end" fill="var(--grn)" x="1206" y="179">VALIDATED</text>
 <path class="lnk" d="M1074 225V244" marker-end="url(#ag)"/>
-<rect class="pr" x="928" y="245" width="292" height="70" rx="10"/>
+<rect class="ok" x="928" y="245" width="292" height="70" rx="10"/>
 <text class="t l" x="946" y="274">Features per host, 5 min</text>
 <text class="m b" x="946" y="297">build_features.py</text>
-<text font-size="11" font-weight="700" letter-spacing="1" text-anchor="end" fill="var(--amb)" x="1206" y="269">PROTOTYPE</text>
+<text font-size="11" font-weight="700" letter-spacing="1" text-anchor="end" fill="var(--grn)" x="1206" y="269">VALIDATED</text>
 <path class="lnk" d="M1074 315V334" marker-end="url(#ag)"/>
-<rect class="pl" x="928" y="335" width="292" height="70" rx="10"/>
+<rect class="pr" x="928" y="335" width="292" height="70" rx="10"/>
 <text class="t l" x="946" y="364">Anomaly models</text>
-<text class="m b" x="946" y="387">Isolation Forest, autoencoder</text>
-<text font-size="11" font-weight="700" letter-spacing="1" text-anchor="end" fill="var(--gry)" x="1206" y="359">PLANNED</text>
+<text class="m b" x="946" y="387">Isolation Forest; autoencoder later</text>
+<text font-size="11" font-weight="700" letter-spacing="1" text-anchor="end" fill="var(--amb)" x="1206" y="359">EXPLORATORY</text>
 <path class="lnk" d="M1074 405V424" marker-end="url(#ag)"/>
 <rect class="pl" x="928" y="425" width="292" height="70" rx="10"/>
 <text class="t l" x="946" y="454">Scoring + alerts</text>

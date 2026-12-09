@@ -28,7 +28,7 @@ The lab runs on a Windows host with VMware Workstation, in a NAT network isolate
 |---|---|---|
 | **Ubuntu Server** | Wazuh manager, indexer and dashboard (all-in-one) | ✅ Working |
 | **Windows (victim)** | Wazuh agent, Sysmon, Suricata (Npcap) and benign traffic generators | ✅ Working |
-| **Atomic Red Team** | Adversary techniques executed on the Windows victim | 🕓 Planned |
+| **ATT&CK emulations** | Seven pilot techniques (N1–N7) run with own scripts on the victim and Kali | 🚧 Pilots done; evaluation runs pending |
 | **Kali Linux** | Network side of the pilot emulations (port scan, HTTP server) | 🚧 Used in pilots |
 | **ML layer** | Runs on the host, outside the VMs | 🚧 Export and features validated; exploratory model only |
 
@@ -46,7 +46,7 @@ flowchart TB
   subgraph P["2. ML pipeline: in progress"]
     direction LR
     F["export_wazuh.py<br/>Parquet"] --> G["build_features.py<br/>per host, 5 min"]
-    G --> H["Isolation Forest<br/>Autoencoder"]
+    G --> H["Isolation Forest (exploratory)<br/>Autoencoder (planned)"]
     H --> I["FastAPI scoring<br/>Telegram alert"]
   end
   C --> P
@@ -54,12 +54,13 @@ flowchart TB
   classDef proto fill:#fff1c7,stroke:#bf8700,color:#4d3700
   classDef plan fill:#eceff3,stroke:#6e7781,color:#30363d,stroke-dasharray:5 4
   class A,B,X,D,E,F,G ok
-  class H,I plan
+  class H proto
+  class I plan
   style C fill:transparent,stroke:#6e7781
   style P fill:transparent,stroke:#6e7781
 ```
 
-Green: working (export and features validated on a real slice of lab data). Grey: planned.
+Green: working (export and features validated on a real slice of lab data). Amber: exploratory. Grey: planned.
 
 ---
 
